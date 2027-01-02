@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
 from tortoise.exceptions import IntegrityError
+from tortoise.transactions import in_transaction
 
 from bifrostnms.models import (
     Agent,
@@ -26,6 +28,8 @@ from bifrostnms.monitoring.domain import (
 from bifrostnms.schemas import serialize_probe_configuration
 from bifrostnms.schemas.monitoring_api import BulkMonitorCreate
 
+_NAME_TOKEN = re.compile(r"\{[^{}]*\}|[{}]")
+
 
 @dataclass(frozen=True, slots=True)
 class SkippedMonitorTarget:
@@ -41,17 +45,18 @@ def _render_monitor_name(
     probe_type: ProbeType,
     source_monitor: Monitor | None,
 ) -> str:
-    rendered = (
-        template.replace("{target}", target.name)
-        .replace("{address}", target.address)
-        .replace("{probe}", probe_type.value.upper())
-        .replace("{source}", source_monitor.name if source_monitor is not None else "")
-        .strip()
-    )
-    if "{" in rendered or "}" in rendered:
+    values = {
+        "{target}": target.name,
+        "{address}": target.address,
+        "{probe}": probe_type.value.upper(),
+        "{source}": source_monitor.name if source_monitor is not None else "",
+    }
+    if any(token not in values for token in _NAME_TOKEN.findall(template)):
         raise MonitoringDomainError(
             "Monitor name templates only support {target}, {address}, {probe} and {source}"
         )
+    # Substitute in one pass so braces inside resource names stay literal.
+    rendered = _NAME_TOKEN.sub(lambda match: values[match.group()], template).strip()
     if not rendered:
         raise MonitoringDomainError("Monitor name template produced an empty name")
     if len(rendered) > 200:
@@ -63,6 +68,7 @@ def _render_monitor_name(
 
 async def _resolve_targets(*, realm: Realm, payload: BulkMonitorCreate) -> list[Target]:
     target_ids = set(payload.target_ids)
+    group_target_ids: list[UUID] = []
     if payload.target_group_id is not None:
         group = await TargetGroup.filter(
             id=payload.target_group_id,
@@ -78,16 +84,16 @@ async def _resolve_targets(*, realm: Realm, payload: BulkMonitorCreate) -> list[
                 target_group=group,
             ).values_list("target_id", flat=True),
         )
-        target_ids.update(group_target_ids)
 
     targets = await Target.filter(
-        id__in=target_ids,
+        id__in=target_ids.union(group_target_ids),
         realm=realm,
         archived_at=None,
     ).order_by("name")
     resolved_ids = {target.id for target in targets}
-    missing_ids = target_ids - resolved_ids
-    if missing_ids:
+    # Archiving a target keeps its group memberships, so only explicitly selected
+    # targets are required to resolve.
+    if target_ids - resolved_ids:
         raise ResourceStateError("One or more selected targets do not exist in the active realm")
     return list(targets)
 
@@ -115,6 +121,14 @@ async def _resolve_assignments(
 
 
 async def create_monitors_bulk(
+    *, realm: Realm, payload: BulkMonitorCreate
+) -> tuple[list[Monitor], list[SkippedMonitorTarget]]:
+    """Create one monitor per target, rolling back every change if any target is rejected."""
+    async with in_transaction():
+        return await _create_monitors(realm=realm, payload=payload)
+
+
+async def _create_monitors(
     *, realm: Realm, payload: BulkMonitorCreate
 ) -> tuple[list[Monitor], list[SkippedMonitorTarget]]:
     targets = await _resolve_targets(realm=realm, payload=payload)
@@ -194,7 +208,8 @@ async def create_monitors_bulk(
                 )
             )
             continue
-        if await Monitor.filter(realm=realm, name=name, archived_at=None).exists():
+        # Archived monitors keep their realm-unique name.
+        if await Monitor.filter(realm=realm, name=name).exists():
             skipped.append(
                 SkippedMonitorTarget(
                     target.id,
@@ -205,16 +220,18 @@ async def create_monitors_bulk(
             continue
 
         try:
-            monitor = await create_monitor(
-                realm=realm,
-                target=target,
-                name=name,
-                description=description,
-                probe_type=probe_type,
-                interval_seconds=interval_seconds,
-                timeout_seconds=timeout_seconds,
-                configuration=normalized_configuration,
-            )
+            # A savepoint keeps the outer transaction usable after a conflict.
+            async with in_transaction():
+                monitor = await create_monitor(
+                    realm=realm,
+                    target=target,
+                    name=name,
+                    description=description,
+                    probe_type=probe_type,
+                    interval_seconds=interval_seconds,
+                    timeout_seconds=timeout_seconds,
+                    configuration=normalized_configuration,
+                )
         except IntegrityError:
             skipped.append(
                 SkippedMonitorTarget(

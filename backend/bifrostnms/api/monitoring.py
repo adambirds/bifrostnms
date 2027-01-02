@@ -2,7 +2,6 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from pydantic import ValidationError
 from tortoise.exceptions import IntegrityError
 
 from bifrostnms.agents import issue_enrolment_token, revoke_credential, revoke_enrolment_token
@@ -21,7 +20,6 @@ from bifrostnms.models import (
     TargetGroupMembership,
 )
 from bifrostnms.monitoring import (
-    ResourceStateError,
     add_agent_to_group,
     add_target_to_group,
     archive_target,
@@ -330,7 +328,7 @@ async def create_monitor_endpoint(payload: MonitorCreate, request: Request) -> M
         )
     except IntegrityError as exc:
         raise _conflict("A monitor with that name already exists") from exc
-    except (MonitoringDomainError, ResourceStateError, ValidationError) as exc:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),

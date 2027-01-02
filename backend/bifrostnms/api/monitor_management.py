@@ -2,14 +2,12 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import ValidationError
 from tortoise.exceptions import IntegrityError
 
 from bifrostnms.auth.permissions import require_realm_permission
 from bifrostnms.auth.roles import RealmPermission
 from bifrostnms.models import Monitor, Target
-from bifrostnms.monitoring import ResourceStateError, update_monitor_behavior
-from bifrostnms.monitoring.domain import MonitoringDomainError
+from bifrostnms.monitoring import update_monitor_behavior
 from bifrostnms.schemas.monitor_management import MonitorUpdate
 from bifrostnms.schemas.monitoring_api import MonitorResponse
 
@@ -82,7 +80,7 @@ async def update_monitor(
             status_code=status.HTTP_409_CONFLICT,
             detail="A monitor with that name already exists",
         ) from exc
-    except (MonitoringDomainError, ResourceStateError, ValidationError) as exc:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
