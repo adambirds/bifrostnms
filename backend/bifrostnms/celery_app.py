@@ -1,5 +1,5 @@
 from celery import Celery
-from kombu import Queue
+from kombu.entity import Queue
 
 from bifrostnms.config import get_settings
 

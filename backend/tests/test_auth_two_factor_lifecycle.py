@@ -44,13 +44,13 @@ async def test_create_totp_setup_replaces_unverified_method() -> None:
             "bifrostnms.auth.two_factor.TwoFactorMethod.create",
             new=AsyncMock(return_value=method),
         ) as create_mock,
-        patch("bifrostnms.auth.two_factor.pyotp.random_base32", return_value="SECRET"),
+        patch("bifrostnms.auth.two_factor.pyotp.random_base32", return_value="JBSWY3DPEHPK3PXP"),
     ):
         result_method, secret, uri = await create_totp_setup(user)
 
     existing.delete.assert_awaited_once()
     assert result_method is method
-    assert secret == "SECRET"
+    assert secret == "JBSWY3DPEHPK3PXP"
     assert "user%40example.com" in uri
     assert create_mock.await_args is not None
     assert create_mock.await_args.kwargs["is_enabled"] is False
