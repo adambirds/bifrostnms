@@ -73,11 +73,12 @@ export default async function MonitorsPage({ searchParams }: MonitorsPageProps) 
           </div>
         </div>
         <BulkMonitorForm
+          key={duplicate ?? 'new'}
           targets={targets}
           targetGroups={targetGroups}
           monitors={monitors}
-          agents={agents}
-          agentGroups={agentGroups}
+          agents={agents.filter((agent) => agent.enabled)}
+          agentGroups={agentGroups.filter((group) => group.enabled)}
           initialSourceMonitorId={duplicate}
         />
       </section>
