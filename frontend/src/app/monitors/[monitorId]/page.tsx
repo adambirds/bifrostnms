@@ -7,7 +7,7 @@ import {
   type IcmpPoint,
 } from '@/app/icmp-graph'
 import { formatDuration, formatTimestamp, statusClass } from '@/lib/dashboard'
-import { authenticatedApiFetch } from '@/lib/auth'
+import { ApiRequestError, authenticatedApiFetch } from '@/lib/auth'
 import type {
   Agent,
   DnsProbeResult,
@@ -159,8 +159,13 @@ export default async function MonitorDetailPage({ params, searchParams }: PagePr
   let monitor: Monitor
   try {
     monitor = await authenticatedApiFetch<Monitor>(`/monitoring/monitors/${monitorId}`)
-  } catch {
-    notFound()
+  } catch (error) {
+    // Let the login redirect and genuine API failures propagate. A malformed
+    // monitor ID is rejected with 422.
+    if (error instanceof ApiRequestError && [404, 422].includes(error.status)) {
+      notFound()
+    }
+    throw error
   }
 
   const [targets, agents, states, history] = await Promise.all([
