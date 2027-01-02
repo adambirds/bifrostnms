@@ -7,7 +7,7 @@ from uuid import UUID
 from tortoise import connections
 
 from bifrostnms.config import Settings
-from bifrostnms.models import Agent, Monitor, ProbeType, Target
+from bifrostnms.models import Agent, Monitor, Target
 from bifrostnms.monitoring.dashboard import _typed_result, query_monitor_states
 from bifrostnms.schemas.dashboard import (
     Assessment,
@@ -25,7 +25,9 @@ def _target_headline(monitors: list[TargetMonitorSummary], *, enabled: bool) -> 
         return "disabled"
     if not monitors:
         return "unknown"
-    headlines = [monitor.headline for monitor in monitors]
+    headlines = [monitor.headline for monitor in monitors if monitor.enabled]
+    if not headlines:
+        return "disabled"
     if "unhealthy" in headlines:
         return "unhealthy"
     if "degraded" in headlines:
@@ -39,12 +41,11 @@ async def _latest_results(*, realm_id: UUID) -> dict[UUID, dict[str, Any]]:
     connection = connections.get("default")
     rows = await connection.execute_query_dict(
         """
-        SELECT DISTINCT ON (observation.monitor_id)
+        SELECT
             observation.monitor_id,
             observation.scheduled_at,
             observation.agent_id,
             agent.name AS agent_name,
-            observation.probe_type,
             observation.execution_status,
             observation.assessment,
             observation.error_code,
@@ -56,7 +57,16 @@ async def _latest_results(*, realm_id: UUID) -> dict[UUID, dict[str, Any]]:
                 WHEN 'tls' THEN to_jsonb(tls_result)
                 ELSE NULL
             END AS result
-        FROM observations AS observation
+        FROM monitor
+        INNER JOIN LATERAL (
+            SELECT *
+            FROM observations
+            WHERE realm_id = monitor.realm_id
+              AND monitor_id = monitor.id
+              AND probe_type = monitor.probe_type
+            ORDER BY scheduled_at DESC, received_at DESC
+            LIMIT 1
+        ) AS observation ON TRUE
         LEFT JOIN agent
             ON agent.id = observation.agent_id
             AND agent.realm_id = observation.realm_id
@@ -80,8 +90,8 @@ async def _latest_results(*, realm_id: UUID) -> dict[UUID, dict[str, Any]]:
             ON observation.probe_type = 'tls'
             AND tls_result.scheduled_at = observation.scheduled_at
             AND tls_result.observation_id = observation.observation_id
-        WHERE observation.realm_id = $1
-        ORDER BY observation.monitor_id, observation.scheduled_at DESC, observation.received_at DESC
+        WHERE monitor.realm_id = $1
+          AND monitor.archived_at IS NULL
         """,
         [realm_id],
     )
@@ -109,10 +119,8 @@ async def query_target_summaries(
             state = states_by_monitor.get(monitor.id)
             latest = latest_by_monitor.get(monitor.id)
             latest_result: ProbeResult | None = None
-            latest_probe_type = monitor.probe_type
             if latest is not None:
-                latest_probe_type = ProbeType(str(latest["probe_type"]))
-                latest_result = _typed_result(latest_probe_type, latest)
+                latest_result = _typed_result(monitor.probe_type, latest)
             if state is not None:
                 agent_ids.update(agent.agent_id for agent in state.agents)
             monitor_summaries.append(
