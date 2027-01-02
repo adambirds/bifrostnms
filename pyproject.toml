@@ -7,6 +7,8 @@ asyncio_mode = "auto"
 [tool.mypy]
 python_version = "3.12"
 strict = true
+# kombu ships inline types but leaves constructors such as Queue() unannotated.
+untyped_calls_exclude = ["kombu"]
 mypy_path = "backend"
 exclude = "backend/bifrostnms/migrations/.*\\.py"
 

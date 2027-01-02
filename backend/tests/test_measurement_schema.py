@@ -244,8 +244,10 @@ async def test_representative_queries_use_realm_scoped_indexes(
             agent_id,
         )
 
-        assert "observations_realm_monitor_agent_scheduled_idx" in str(graph_plan)
-        assert "observations_realm_assessment_scheduled_idx" in str(assessment_plan)
+        # PostgreSQL truncates chunk index names to 63 characters, which drops the
+        # end of the suffix once chunk IDs reach two digits.
+        assert "observations_realm_monitor_agent_scheduled" in str(graph_plan)
+        assert "observations_realm_assessment_scheduled" in str(assessment_plan)
         assert "Index Scan" in str(icmp_plan)
         assert all(column in str(icmp_plan) for column in ("realm_id", "monitor_id", "agent_id"))
     finally:
