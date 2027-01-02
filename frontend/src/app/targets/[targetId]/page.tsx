@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { formatTimestamp, headlineLabel, statusClass } from '@/lib/dashboard'
-import { authenticatedApiFetch } from '@/lib/auth'
+import { ApiRequestError, authenticatedApiFetch } from '@/lib/auth'
 import type {
   DnsProbeResult,
   HttpProbeResult,
@@ -68,8 +68,13 @@ export default async function TargetDetailPage({ params }: PageProps) {
     target = await authenticatedApiFetch<TargetOperationalSummary>(
       `/monitoring/dashboard/targets/${targetId}`,
     )
-  } catch {
-    notFound()
+  } catch (error) {
+    // Let the login redirect and genuine API failures propagate. A malformed
+    // target ID is rejected with 422.
+    if (error instanceof ApiRequestError && [404, 422].includes(error.status)) {
+      notFound()
+    }
+    throw error
   }
 
   const agents = new Map<string, string>()

@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { startTransition, useActionState, useState, type FormEvent } from 'react'
 
 import {
   createBulkMonitorsAction,
@@ -47,8 +47,16 @@ export function BulkMonitorForm({
   )
   const [targetMode, setTargetMode] = useState<'group' | 'selected'>('group')
 
+  // Dispatching manually avoids React's automatic form reset, which would clear
+  // the input after an error and desynchronise the controlled radio buttons.
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    startTransition(() => formAction(formData))
+  }
+
   return (
-    <form className="resource-form bulk-monitor-form" action={formAction}>
+    <form className="resource-form bulk-monitor-form" onSubmit={handleSubmit}>
       <div className="bulk-monitor-options">
         <fieldset>
           <legend>Definition</legend>

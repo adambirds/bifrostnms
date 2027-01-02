@@ -119,7 +119,10 @@ export default async function DashboardPage() {
                 </div>
                 <div className="attention-monitor-list">
                   {target.monitors
-                    .filter((monitor) => monitor.headline !== 'healthy')
+                    .filter(
+                      (monitor) =>
+                        monitor.headline === 'degraded' || monitor.headline === 'unhealthy',
+                    )
                     .slice(0, 3)
                     .map((monitor) => (
                       <span key={monitor.monitor_id}>
