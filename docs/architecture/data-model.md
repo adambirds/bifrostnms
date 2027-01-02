@@ -304,7 +304,7 @@ Proposed fields:
 id                  UUID primary key
 realm_id            UUID, required
 monitor_id          UUID, required
-agent_id             UUID, required
+agent_id            UUID, required
 enabled             boolean
 created_at          timestamp
 updated_at          timestamp

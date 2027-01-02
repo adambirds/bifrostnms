@@ -82,6 +82,11 @@ history remain untouched.
 A skipped target is reported separately from successfully created monitors.
 Disabled targets are also skipped rather than silently enabled.
 
+Archived targets that remain in a group's membership are ignored.
+
+Apart from these reported skips, the operation is atomic. If a name template,
+probe definition or assignment is rejected, no monitors are created.
+
 ## API
 
 The dashboard uses:

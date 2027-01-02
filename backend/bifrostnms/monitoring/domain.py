@@ -70,7 +70,8 @@ def _validate_schedule(interval_seconds: int, timeout_seconds: int) -> None:
 
 
 async def _bump_configuration_revisions(agent_ids: Iterable[UUID], realm_id: UUID) -> None:
-    for agent_id in set(agent_ids):
+    # Lock in a stable order so concurrent multi-agent changes cannot deadlock.
+    for agent_id in sorted(set(agent_ids)):
         async with in_transaction() as connection:
             state, _ = await AgentConfigurationState.get_or_create(
                 agent_id=agent_id,

@@ -1,10 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import ValidationError
 
 from bifrostnms.auth.permissions import require_realm_permission
 from bifrostnms.auth.roles import RealmPermission
 from bifrostnms.monitoring.bulk import create_monitors_bulk
-from bifrostnms.monitoring.domain import MonitoringDomainError, ResourceStateError
 from bifrostnms.schemas.monitoring_api import (
     BulkMonitorCreate,
     BulkMonitorCreateResponse,
@@ -30,7 +28,7 @@ async def create_bulk_monitors(
             realm=authorization.realm,
             payload=payload,
         )
-    except (MonitoringDomainError, ResourceStateError, ValidationError) as exc:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
